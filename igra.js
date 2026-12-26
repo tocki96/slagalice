@@ -42,7 +42,7 @@ function rebuild(){
   for(let y = s.y0; y < s.y1; y++) for(let x = s.x0; x < s.x1; x++){ const i = y * G.cols + x; if(G.state[i] === LOCKED) list[k++] = i; }
   for(let j = 0; j < G.n; j++){ const i = o[j]; if(visible(i) && !(held && held.has(i))) list[k++] = i; }
   upload(bufA, list, nA = k); upload(bufD, held ? drag.ids : [], nD = held ? drag.ids.length : 0); upload(bufT, tray, nT = tray.length, true);
-  $("prazna").hidden = !!tray.length; draw();
+  $("prazna").hidden = !!tray.length; gumbi(); draw();
 }
 const okvir = () => G.sections[pregled ? 0 : dio];
 const dpr = () => Math.min(devicePixelRatio || 1, 2);
@@ -229,25 +229,41 @@ $("bSlika").onclick = () => { ghost = press("bSlika", !ghost); draw(); };
 $("bRubovi").onclick = () => { edges = press("bRubovi", !edges); rebuild(); say(edges ? "Na platou se vide samo rubne puzle." : "Vide se sve puzle."); };
 $("bPomak").onclick = () => { panOnly = press("bPomak", !panOnly); say(panOnly ? "Prst pomiče plato, puzle miruju." : "Prst pomiče puzle."); };
 $("bCijela").onclick = fit; $("bDijelovi").onclick = otvoriPregled;
-function skupi(poBoji){
-  const s = okvir(); let n = 0; for(let i = 0; i < G.n; i++) if(G.sec[i] === dio && G.state[i] !== LOCKED && G.single(i)) n++;
+/* Po boji i Skupi su prekidači: drugi pritisak vraća puzle na izvorna mjesta. Natpis uvijek kaže što će pritisak napraviti. */
+function gumbi(){
+  const s = okvir(), rupe = !!s.hrpa && G.rupe(dio), n = (b, t) => { $(b).lastChild.textContent = t; };
+  press("bBoje", !!s.boja); press("bSkupi", !!s.hrpa);
+  n("bBoje", !s.boja ? "Po boji" : s.hrpa ? "Izmiješaj" : "Razbacaj"); n("bSkupi", !s.hrpa ? "Skupi" : rupe ? "Popuni" : "Razbacaj");
+}
+function boje(){
+  if(keys) return keys;
+  const px = snimi(kind, G.cols, G.rows, G.cols, G.rows, G.seed); keys = new Float32Array(G.n);
+  for(let i = 0; i < G.n; i++){ const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m;
+    const h = d < 1 ? 0 : M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    keys[i] = (d < M * .16 ? 0 : 1 + Math.floor(h * 4)) * 256 + M; }
+  return keys;
+}
+function skupi(poBoji, cx, poruka){
+  const s = okvir(), n = G.nespojene(dio).length;
   /* širina hrpe: stane na ekran i nije šira od okvira, osim kad bi bila predugačka */
   const k = Math.max(Math.min(6, n), Math.min(Math.floor((s.x1 - s.x0) / Logika.STEP), Math.floor(W() / (26 * Logika.STEP))), Math.ceil(Math.sqrt(n / 3)));
-  const h = G.skupi(dio, k, poBoji && s.hrpa ? s.hrpa.cx : cam.x, keys, edges ? i => G.edge(i) : null);
-  if(!h) return say("Nema više nespojenih puzli.");
-  cam.x = h.x; cam.s = Math.max(12, Math.min(36, W() / (h.w + 1))); cam.y = h.y + H() * .15 / cam.s; clamp(); rebuild(); save();
-  say(poBoji ? "Hrpa je poredana po boji." : "Nespojene puzle su na jednoj hrpi ispod okvira.");
+  const h = G.skupi(dio, k, cx, poBoji ? boje() : null, edges ? i => G.edge(i) : null);
+  cam.x = h.x; cam.s = Math.max(12, Math.min(36, W() / (h.w + 1))); cam.y = h.y + H() * .15 / cam.s; clamp(); rebuild(); save(); say(poruka);
 }
-$("bSkupi").onclick = () => skupi(false);
+function razbacaj(){ G.razbacaj(dio); cijeliPlato("Puzle su vraćene na izvorna mjesta."); }
+function cijeliPlato(poruka){ const p = okvir().plato; cam = { x: (p[0] + p[2]) / 2, y: (p[1] + p[3]) / 2, s: 0 }; clamp(); rebuild(); save(); say(poruka); }
+const imaNespojenih = () => G.nespojene(dio).length > 0 || (say("Nema više nespojenih puzli."), false);
+$("bSkupi").onclick = () => {
+  if(!imaNespojenih()) return; const s = okvir();
+  if(!s.hrpa) skupi(s.boja, cam.x, "Nespojene puzle su na jednoj hrpi ispod okvira.");
+  else if(G.rupe(dio)) skupi(s.boja, s.hrpa.cx, "Rupe u hrpi su popunjene.");
+  else razbacaj();
+};
 $("bBoje").onclick = () => {
-  if(!keys){
-    const px = snimi(kind, G.cols, G.rows, G.cols, G.rows, G.seed); keys = new Float32Array(G.n);
-    for(let i = 0; i < G.n; i++){ const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m;
-      const h = d < 1 ? 0 : M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
-      keys[i] = (d < M * .16 ? 0 : 1 + Math.floor(h * 4)) * 256 + M; }
-  }
-  if(okvir().hrpa) return skupi(true);
-  G.arrange(keys, dio); rebuild(); fit(); cam.s = 0; clamp(); draw(); save(); say("Slobodne puzle poredane su po boji oko okvira.");
+  if(!imaNespojenih()) return; const s = okvir();
+  if(s.hrpa){ const cx = s.hrpa.cx, b = s.boja; if(b) G.razbacaj(dio); skupi(!b, cx, b ? "Hrpa je izmiješana." : "Hrpa je poredana po boji."); }
+  else if(s.boja) razbacaj();
+  else { G.arrange(boje(), dio); cijeliPlato("Slobodne puzle poredane su po boji oko okvira."); }
 };
 
 /* ---------- spremanje (IndexedDB, samo na ovom uređaju) ---------- */

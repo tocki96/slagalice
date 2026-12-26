@@ -69,41 +69,64 @@ class Slagalica{
     }
     return g;
   }
-  save(){ return { cols: this.cols, rows: this.rows, seed: this.seed, parts: this.parts, hrpe: this.sections.map(s => s.hrpa ? { hrpa: s.hrpa, plato: s.plato } : null), dx: this.dx, dy: this.dy, grp: this.grp, state: this.state }; }
+  save(){ return { cols: this.cols, rows: this.rows, seed: this.seed, parts: this.parts, hrpe: this.sections.map(s => ({ hrpa: s.hrpa || null, boja: !!s.boja, plato: s.plato })), dx: this.dx, dy: this.dy, grp: this.grp, state: this.state }; }
   x(i){ return i % this.cols + .5 + this.dx[i]; }
   y(i){ return (i / this.cols | 0) + .5 + this.dy[i]; }
   put(i, x, y){ this.dx[i] = x - i % this.cols - .5; this.dy[i] = y - (i / this.cols | 0) - .5; }
   group(i){ return this.members.get(this.grp[i]) || [i]; }
   single(i){ return !this.members.has(this.grp[i]); }
   edge(i){ const c = i % this.cols, r = i / this.cols | 0; return !c || !r || c === this.cols - 1 || r === this.rows - 1; }
-  scatter(){
+  /* Izvorni raspored ovisi samo o broju (seed), pa se uvijek može vratiti: po odsječku [puzla, x, y]. */
+  izvorna(){
     const r = rng(this.seed), po = this.sections.map(() => []); for(let i = 0; i < this.n; i++) po[this.sec[i]].push(i);
-    po.forEach((a, s) => { const m = this.mjesta(s, a.length); mijesaj(a, r).forEach((p, k) => this.put(p, m[k][0], m[k][1])); });
+    return po.map((a, s) => { const m = this.mjesta(s, a.length); return mijesaj(a, r).map((p, k) => [p, m[k][0], m[k][1]]); });
   }
+  scatter(){ for(const o of this.izvorna()) for(const [i, x, y] of o) this.put(i, x, y); }
   /* Slobodne pojedinačne dijelove poreda oko okvira po ključu (boji): slično stoji u istom smjeru. */
   arrange(key, s = 0){
-    const a = []; for(let i = 0; i < this.n; i++) if(this.sec[i] === s && this.state[i] !== LOCKED && this.single(i)) a.push(i);
-    const q = this.sections[s], cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2, m = this.mjesta(s, a.length).map(p => [p[0], p[1], Math.atan2(p[1] - cy, p[0] - cx)]).sort((p, q) => p[2] - q[2]);
-    a.sort((p, q) => key[p] - key[q] || p - q).forEach((p, k) => this.put(p, m[k][0], m[k][1]));
+    const q = this.sections[s], a = this.nespojene(s), P = this.osnovniPlato(s), { n, siri, zauzeto } = this.skupine(s, P), cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2;
+    const m = this.mjesta(s, a.length + n * 9).filter(p => !zauzeto(p[0], p[1])).slice(0, a.length).map(p => [p[0], p[1], Math.atan2(p[1] - cy, p[0] - cx)]).sort((p, r) => p[2] - r[2]);
+    a.sort((p, r) => key[p] - key[r] || p - r).forEach((p, k) => { this.put(p, m[k][0], m[k][1]); siri(m[k][0], m[k][1]); });
+    q.plato = P; q.hrpa = null; q.boja = true;
   }
+  /* Spojene, a još nesložene skupine odsječka: gdje smetaju i koliko plato mora biti velik da stanu. P: osnovni plato. */
+  skupine(s, P){
+    const m = new Map(), kut = (x, y) => Math.floor(x / 1.5) + "," + Math.floor(y / 1.5); let n = 0;
+    const siri = (x, y) => { P[0] = Math.min(P[0], x - 1.2); P[1] = Math.min(P[1], y - 1.2); P[2] = Math.max(P[2], x + 1.2); P[3] = Math.max(P[3], y + 1.2); };
+    for(let i = 0; i < this.n; i++) if(this.sec[i] === s && this.state[i] === LOOSE && !this.single(i)){
+      const x = this.x(i), y = this.y(i), c = kut(x, y); siri(x, y); n++; if(!m.has(c)) m.set(c, []); m.get(c).push([x, y]);
+    }
+    const zauzeto = (x, y) => { for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++) for(const p of m.get(kut(x + i * 1.5, y + j * 1.5)) || []) if(Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - y) < 1.5) return true; return false; };
+    return { n, siri, zauzeto };
+  }
+  nespojene(s){ const a = []; for(let i = 0; i < this.n; i++) if(this.sec[i] === s && this.state[i] !== LOCKED && this.single(i)) a.push(i); return a; }
+  osnovniPlato(s){ const q = this.sections[s], p = plato(q.x1 - q.x0, q.y1 - q.y0, q.n); return [p[0] + q.x0, p[1] + q.y0, p[2] + q.x0, p[3] + q.y0]; }
   /* Sve nespojene puzle odsječka zbije u jednu hrpu bez rupa ispod okvira, k u redu, oko stupca cx. Spojene skupine ostaju gdje jesu.
      key: redoslijed (boja), inače ostaje dosadašnji; prve(i): te idu na početak. Puzle iz ladice dobiju mjesta na kraju. */
   skupi(s, k, cx, key, prve){
-    const q = this.sections[s], a = [], veliki = new Set(), kut = (x, y) => Math.floor(x / 1.5) + "," + Math.floor(y / 1.5), skupine = new Map();
-    const P = [q.x0 - 2.4, q.y0 - 2.4, q.x1 + 2.4, q.y1 + 2.4], siri = (x, y) => { P[0] = Math.min(P[0], x - 1.2); P[1] = Math.min(P[1], y - 1.2); P[2] = Math.max(P[2], x + 1.2); P[3] = Math.max(P[3], y + 1.2); };
-    for(let i = 0; i < this.n; i++) if(this.sec[i] === s && this.state[i] !== LOCKED){
-      if(this.single(i)){ a.push(i); continue; }
-      const x = this.x(i), y = this.y(i), c = kut(x, y); siri(x, y); if(!skupine.has(c)) skupine.set(c, []); skupine.get(c).push([x, y]);
-    }
-    if(!a.length) return null;
-    const zauzeto = (x, y) => { for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++) for(const p of skupine.get(kut(x + i * 1.5, y + j * 1.5)) || []) if(Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - y) < 1.5) return true; return false; };
-    const rang = i => (this.state[i] === TRAY ? 2 : 0) + (prve && !prve(i) ? 1 : 0), red = i => Math.round(this.y(i) / STEP * 2);
+    const q = this.sections[s], a = this.nespojene(s), P = [q.x0 - 2.4, q.y0 - 2.4, q.x1 + 2.4, q.y1 + 2.4]; if(!a.length) return null;
+    const { zauzeto, siri } = this.skupine(s, P), rang = i => (this.state[i] === TRAY ? 2 : 0) + (prve && !prve(i) ? 1 : 0), red = i => Math.round(this.y(i) / STEP * 2);
     a.sort((i, j) => rang(i) - rang(j) || (key ? key[i] - key[j] : red(i) - red(j) || this.x(i) - this.x(j)) || i - j);
-    const pola = (k - 1) * STEP / 2, x0 = Math.max(q.x0 + .5, Math.min(cx - pola, q.x1 - .5 - 2 * pola)), y0 = q.y1 + 1.6, m = [];
-    const lijevo = 2 * pola > q.x1 - q.x0 - 1 ? (q.x0 + q.x1) / 2 - pola : x0;
-    for(let j = 0; m.length < a.length; j++) for(let i = 0; i < k && m.length < a.length; i++){ const x = lijevo + i * STEP, y = y0 + j * STEP; if(!zauzeto(x, y)) m.push([x, y]); }
+    const pola = (k - 1) * STEP / 2, y0 = q.y1 + 1.6, m = [];
+    const x0 = 2 * pola > q.x1 - q.x0 - 1 ? (q.x0 + q.x1) / 2 - pola : Math.max(q.x0 + .5, Math.min(cx - pola, q.x1 - .5 - 2 * pola));
+    for(let j = 0; m.length < a.length; j++) for(let i = 0; i < k && m.length < a.length; i++){ const x = x0 + i * STEP, y = y0 + j * STEP; if(!zauzeto(x, y)) m.push([x, y]); }
     a.forEach((p, i) => { this.put(p, m[i][0], m[i][1]); siri(m[i][0], m[i][1]); });
-    q.plato = P; q.hrpa = { k, cx }; return { x: lijevo + pola, y: y0, w: k * STEP };
+    q.plato = P; q.hrpa = { k, cx, ids: a, m }; q.boja = !!key; return { x: x0 + pola, y: y0, w: k * STEP };
+  }
+  /* Ima li u hrpi praznih mjesta ispred puzle koja je još na svom mjestu. */
+  rupe(s){
+    const h = this.sections[s].hrpa; if(!h) return false; if(!h.ids) return true;
+    let prazno = false;
+    for(let j = 0; j < h.ids.length; j++){ const i = h.ids[j], tu = this.state[i] === LOOSE && this.single(i) && Math.abs(this.x(i) - h.m[j][0]) < .1 && Math.abs(this.y(i) - h.m[j][1]) < .1; if(!tu) prazno = true; else if(prazno) return true; }
+    return false;
+  }
+  /* Nespojene puzle natrag na izvorna, razbacana mjesta. Ako na nekom sad stoji spojena skupina, uzmi drugo slobodno. */
+  razbacaj(s){
+    const q = this.sections[s], a = this.nespojene(s), P = this.osnovniPlato(s), { zauzeto } = this.skupine(s, P), m = this.izvorna()[s], moje = new Set(a), slobodna = [], cekaju = [];
+    for(const [i, x, y] of m) if(!moje.has(i) && !zauzeto(x, y)) slobodna.push([x, y]);
+    for(const [i, x, y] of m) if(moje.has(i)){ if(zauzeto(x, y)) cekaju.push([i, x, y]); else this.put(i, x, y); }
+    for(const [i, x, y] of cekaju){ const p = slobodna.pop() || [x, y]; this.put(i, p[0], p[1]); }
+    q.plato = P; q.hrpa = null; q.boja = false; return a.length;
   }
   raise(ids){
     const s = new Set(ids), o = this.order; let k = 0;

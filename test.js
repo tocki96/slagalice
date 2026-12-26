@@ -49,6 +49,11 @@ for(const [parts, s] of [[1, 0], [4, 0], [4, 2]]){
     p.lock([sl[5]]); u.splice(u.indexOf(sl[5]), 1);
   }
   A.deepEqual(Slagalica.load(structuredClone(p.save())).sections[s], p.sections[s]);
+  // rupe se prepoznaju, a razbacaj vraća izvorna mjesta i miče se samo ispred spojene skupine
+  A.equal(p.rupe(s), true); p.skupi(s, 9, 3); A.equal(p.rupe(s), false); const zad = p.sections[s].hrpa.ids.filter(i => !p.state[i]).pop(); p.lock([zad]); A.equal(p.rupe(s), false, "zadnja nije rupa");
+  const iz0 = new Slagalica(40, 25, 4, parts); iz0.scatter(); const razl = () => p.nespojene(s).filter(i => Math.abs(p.x(i) - iz0.x(i)) + Math.abs(p.y(i) - iz0.y(i)) > 1e-3).length;
+  p.arrange(p.dx.slice(), s); A(p.sections[s].boja && !p.sections[s].hrpa); A(razl() > 20); p.razbacaj(s); A(razl() <= 6, "nije izvorno " + razl()); A(!p.sections[s].boja); A.equal(p.x(a), gx);
+  const ns = p.nespojene(s); for(const i of ns) for(const g of p.group(a)) A(Math.max(Math.abs(p.x(i) - p.x(g)), Math.abs(p.y(i) - p.y(g))) >= 1.5); A.equal(new Set(ns.map(i => p.x(i).toFixed(2) + "," + p.y(i).toFixed(2))).size, ns.length);
 }
 // ista verzija svugdje
 const f = n => fs.readFileSync(__dirname + "/" + n, "utf8"), v = f("sw.js").match(/V = "([\d.]+)"/)[1]; A.equal(f("index.html").split("?v=" + v).length, 5, "verzija u index.html i sw.js");
