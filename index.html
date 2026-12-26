@@ -60,6 +60,11 @@ h1{font-size:30px;margin:0 0 14px}h2{font-size:18px;margin:22px 0 8px}
 #slike img{width:100%;aspect-ratio:1.6;object-fit:cover;display:block;background:var(--line)}
 #slike small.autor{display:block;color:var(--soft);font-weight:500;font-size:12.5px;line-height:1.25}
 #slike span{display:block;padding:5px 10px 7px;font-size:15px}
+#omjeri{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#omjeri button{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:9px 0 7px;font-size:15px;display:grid;justify-items:center;gap:5px}
+#omjeri i{height:26px;display:grid;place-items:center}#omjeri i::before{content:"";display:block;width:var(--w);height:var(--h);border:2px solid currentColor;border-radius:3px}
+#omjeri button[aria-pressed=true]{border-color:var(--ist);color:var(--ist)}
+#kadar{margin-top:12px;text-align:center}#kadar canvas{border-radius:8px;cursor:move;max-width:100%}#kadar p{margin:4px 0 0;color:var(--soft);font-weight:500;font-size:15px}
 #brojevi,#rezovi,#nacini{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 #brojevi button,#rezovi button,#nacini button{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:11px 0;font-variant-numeric:tabular-nums}
 #rezovi,#nacini{grid-template-columns:1fr 1fr}#rezovi button small,#nacini button small{display:block;color:var(--soft);font-weight:500;font-size:13px}#rezovi button:disabled{opacity:.4;cursor:default}
@@ -91,6 +96,8 @@ input[type=number]{width:130px;background:var(--panel);border:2px solid var(--li
   <h1>Slagalice</h1>
   <button class="glavni" id="bNastavi" hidden></button>
   <h2>Slika</h2><div id="moja"></div><div id="motivi"></div><div id="slike"></div>
+  <h2>Omjer</h2><div id="omjeri"></div>
+  <div id="kadar" hidden><canvas></canvas><p></p></div>
   <div id="rezolucija" hidden><h2>Rezolucija slike</h2><div id="rezovi"></div></div>
   <h2>Koliko puzli</h2>
   <label>Upiši broj <input type="number" id="broj" min="12" max="10000" inputmode="numeric" value="500"></label>
@@ -101,6 +108,6 @@ input[type=number]{width:130px;background:var(--panel);border:2px solid var(--li
   <p><a href="slike/IZVORI.txt">Autori i licence slika</a></p>
   <input type="file" id="datoteka" accept="image/*" hidden>
 </div></div>
-<script src="logika.js?v=1.6"></script><script src="slike.js?v=1.6"></script><script src="galerija.js?v=1.6"></script><script src="igra.js?v=1.6"></script>
+<script src="logika.js?v=1.7"></script><script src="slike.js?v=1.7"></script><script src="galerija.js?v=1.7"></script><script src="igra.js?v=1.7"></script>
 </body>
 </html>

@@ -4,13 +4,16 @@
 "use strict";
 const LOOSE = 0, LOCKED = 1, TRAY = 2, STEP = 1.6, TOL = .35;
 
-/* Najbliža mreža zadanom broju; dijelovi su kvadratni pa omjer slike smije malo odstupiti (slika se obreže). */
-function mreza(n, omjer, odst = .08){
-  let best = null;
+/* Najbliža mreža zadanom broju; dijelovi su kvadratni pa omjer slike smije malo odstupiti (slika se obreže).
+   tocno: omjer je odabrao korisnik, pa je važniji od točnog broja. */
+function mreza(n, omjer, tocno = false){
+  let best = null; const odst = .08;
   const lo = Math.max(1, Math.floor(Math.sqrt(n * omjer * (1 - odst)))), hi = Math.ceil(Math.sqrt(n * omjer * (1 + odst)));
   for(let c = lo; c <= hi; c++){
-    const r = Math.max(1, Math.round(n / c)), e = Math.abs(c * r - n) / n * 5 + Math.abs(c / r / omjer - 1);
-    if(!best || e < best.e) best = { cols: c, rows: r, e };
+    for(const d of tocno ? [-1, 0, 1] : [0]){
+      const r = Math.max(1, Math.round(n / c) + d), e = Math.abs(c * r - n) / n * 5 + Math.abs(c / r / omjer - 1) * (tocno ? 6 : 1);
+      if(!best || e < best.e) best = { cols: c, rows: r, e };
+    }
   }
   return best;
 }

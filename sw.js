@@ -1,6 +1,6 @@
 /* Aplikacija radi i bez interneta. Stranica se uvijek prvo pokuša skinuti nova
    (da se vide popravci), a ako nema signala, otvori se spremljena kopija. */
-const V = "1.6", CACHE = "puzle-" + V;       // kod svake izmjene povećaj broj verzije
+const V = "1.7", CACHE = "puzle-" + V;       // kod svake izmjene povećaj broj verzije
 const FILES = ["./", "index.html", ...["logika", "slike", "galerija", "igra"].map(f => `${f}.js?v=${V}`), "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
@@ -26,7 +26,7 @@ self.addEventListener("fetch", e => {
   }
   e.respondWith(caches.match(req).then(async hit => {
     if(hit) return hit; const res = await fetch(req);
-    if(res.ok && req.url.includes("/slike/m/")){ const c = await caches.open(CACHE); c.put(req, res.clone()).catch(() => {}); }      // sličice ostaju i bez interneta
+    if(res.ok && /\/slike\/[mp]\//.test(req.url)){ const c = await caches.open(CACHE); c.put(req, res.clone()).catch(() => {}); }      // sličice ostaju i bez interneta
     return res;
   }));
 });

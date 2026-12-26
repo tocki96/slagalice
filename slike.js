@@ -55,7 +55,7 @@ vec3 pic(vec2 p, float w){                       // livada: cvijeće u četiri v
 vec3 pic(vec2 p, float w){                       // planine i jezero u sumrak
   float lake = .73, m = 1.; vec2 q = p;
   if(p.y > lake){ m = 0.; float z = p.y - lake; q.y = lake - z * 1.25; q.x += (fbm(vec2(p.x * 14., p.y * 170.), w * 170., 4, 30u) - .5) * (.015 + z * .16); }
-  vec2 sun = vec2(1.08, .37); float ds = length(q - sun);
+  vec2 sun = vec2(.675 * uN.x / uN.y, .37); float ds = length(q - sun);
   vec3 col = mix(vec3(.13, .18, .42), vec3(.98, .55, .30), smoothstep(0., .52, q.y));
   col += vec3(.9, .45, .15) * exp(-ds * 5.) * .6; col = mix(col, vec3(1., .93, .70), smoothstep(.045 + w, .045 - w, ds));
   float cl = fbm(q * vec2(4., 13.) + fbm(q * 9., w * 9., 4, 31u), w * 13., 8, 32u);
@@ -81,7 +81,7 @@ vec3 vor(vec2 p, uint k, out ivec2 id){ ivec2 b = ivec2(floor(p)); float a = 9.,
     if(d < a){ e = a; s = r; a = d; r = v; id = i; } else if(d < e){ e = d; s = v; } }
   return vec3(dot(.5 * (r + s), normalize(s - r + 1e-6)), sqrt(a), 0); }
 vec3 pic(vec2 p, float w){                       // vitraž: velika stakla od malih stakalaca
-  ivec2 A, B; vec2 d = p - vec2(.8, .5); vec3 a = vor(p * 11., 1u, A), b = vor(p * 62., 5u, B);
+  ivec2 A, B; vec2 d = p - vec2(uN.x / uN.y, 1.) * .5; vec3 a = vor(p * 11., 1u, A), b = vor(p * 62., 5u, B);
   float t = length(d) * 1.3 + .12 * sin(atan(d.y, d.x) * 8.) + h1(A, 9u) * .42;
   vec3 col = pal(t, vec3(.52, .42, .45), vec3(.46, .38, .42), vec3(0., .28, .58));
   col *= .62 + .7 * mix(.5, h1(B, 11u), smoothstep(.9, .3, w * 62.)); col += (vec3(h1(B, 12u), h1(B, 13u), h1(B, 14u)) - .5) * .24 * smoothstep(.9, .3, w * 62.);
@@ -114,7 +114,7 @@ vec3 pic(vec2 p, float w){                       // svemir: maglica i zvijezde
 }
 #elif KIND == 6
 vec3 pic(vec2 p, float w){                       // mandala: prstenovi latica, svaki drugih boja
-  vec2 d = p - vec2(.8, .5); float r = length(d), a = atan(d.y, d.x), sir = .052, k = floor(r / sir), f = fract(r / sir), aa = w / sir * 1.2; int ki = int(k);
+  vec2 d = p - vec2(uN.x / uN.y, 1.) * .5; float r = length(d), a = atan(d.y, d.x), sir = .052, k = floor(r / sir), f = fract(r / sir), aa = w / sir * 1.2; int ki = int(k);
   float n = floor(4. + k * 3.) * 2., x = a / 6.2832 * n + .5 * mod(k, 2.); int id = int(mod(floor(x), n)); float g = fract(x) - .5, tip = h1(ivec2(ki, 0), 1u), h = fract(h1(ivec2(ki, 1), 1u) * .35 + k * .19);
   vec3 A = pal(h, vec3(.52, .40, .42), vec3(.42, .34, .36), vec3(0., .33, .62)), B = pal(h + .42, vec3(.62, .52, .48), vec3(.36, .32, .34), vec3(0., .30, .58)), C = pal(h + .2, vec3(.35, .28, .36), vec3(.28, .22, .28), vec3(.1, .4, .7));
   float ga = n * w / 6.2832 / max(r, .01) + .004, ob = tip < .4 ? .47 * sqrt(max(0., 1. - pow(abs(f * 2. - 1.), 2.4))) : tip < .7 ? .48 * (1. - f) + .01 : .47 * sqrt(max(0., f * (2. - f)) * (1. - pow(f, 6.)));

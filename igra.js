@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id), { Slagalica, mreza, mijesaj, LOOSE, LOCKED, TRAY } = Logika;
-const SLIKE = [["Livada", 1], ["Planine", 2], ["Vitraž", 3], ["Mramor", 4], ["Svemir", 5], ["Mandala", 6], ["Pokrivač", 7], ["Valovi", 8]], BROJEVI = [100, 250, 500, 1000, 2000, 3000, 5000, 10000], NAJVISE = 10000, OD = 250, PODJELE = [4, 9, 16, 25, 36, 64], REZ = [1024, 2048, 4096, 8192];
+const SLIKE = [["Livada", 1], ["Planine", 2], ["Vitraž", 3], ["Mramor", 4], ["Svemir", 5], ["Mandala", 6], ["Pokrivač", 7], ["Valovi", 8]], BROJEVI = [100, 250, 500, 1000, 2000, 3000, 5000, 10000], NAJVISE = 10000, OD = 250, PODJELE = [4, 9, 16, 25, 36, 64], OMJERI = [["Izvorni", 0], ["1:1", 1], ["3:4", 3 / 4], ["4:3", 4 / 3], ["2:3", 2 / 3], ["3:2", 3 / 2], ["9:16", 9 / 16], ["16:9", 16 / 9]], REZ = [1024, 2048, 4096, 8192];
 const LADICA = 88, LS = 46, LSTEP = 1.7;         // visina ladice, veličina dijela u njoj, razmak
 const fmt = n => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
 const cv = $("gl"), gl = cv.getContext("webgl2", { alpha: false, antialias: false });
@@ -84,20 +84,20 @@ function snimi(k, w, h, cols, rows, seed){
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(t); draw(); return px;
 }
 const maxTex = () => gl.getParameter(gl.MAX_TEXTURE_SIZE);
-/* Izrez fotografije na omjer mreže i veličina nakon smanjenja; slika se nikad ne povećava. */
-function izrez(w, h, cols, rows, rez){
+/* Izrez fotografije na omjer mreže i veličina nakon smanjenja; slika se nikad ne povećava. kx, ky: gdje je izrez (0 lijevo/gore, 1 desno/dolje). */
+function izrez(w, h, cols, rows, rez, kx = .5, ky = .5){
   const a = cols / rows, sw = Math.min(w, h * a), sh = sw / a, k = Math.min(1, Math.min(rez, maxTex()) / Math.max(sw, sh));
-  return { x: (w - sw) / 2, y: (h - sh) / 2, sw, sh, w: Math.max(1, Math.round(sw * k)), h: Math.max(1, Math.round(sh * k)) };
+  return { x: (w - sw) * kx, y: (h - sh) * ky, sw, sh, w: Math.max(1, Math.round(sw * k)), h: Math.max(1, Math.round(sh * k)) };
 }
 /* Vraća rezoluciju koja je stala u memoriju: ako grafička kartica odbije, proba upola manju. */
-async function setTex(blob, cols, rows, rez){
+async function setTex(blob, cols, rows, rez, kx, ky){
   const bmp = await createImageBitmap(blob);
-  try{ for(;; rez /= 2){ if(await teksture(bmp, izrez(bmp.width, bmp.height, cols, rows, rez))) return rez; if(rez <= 1024) throw Error("slika ne stane u memoriju."); } }
+  try{ for(;; rez /= 2){ if(await teksture(bmp, izrez(bmp.width, bmp.height, cols, rows, rez, kx, ky))) return rez; if(rez <= 1024) throw Error("slika ne stane u memoriju."); } }
   finally{ bmp.close(); }
 }
 async function teksture(bmp, z){
   let c;
-  try{ c = await createImageBitmap(bmp, Math.round(z.x), Math.round(z.y), Math.floor(z.sw), Math.floor(z.sh), { resizeWidth: z.w, resizeHeight: z.h, resizeQuality: "high" }); if(c.width !== z.w || c.height !== z.h) throw 0; }
+  try{ c = await createImageBitmap(bmp, Math.floor(z.x), Math.floor(z.y), Math.floor(z.sw), Math.floor(z.sh), { resizeWidth: z.w, resizeHeight: z.h, resizeQuality: "high" }); if(c.width !== z.w || c.height !== z.h) throw 0; }
   catch(_){ c = document.createElement("canvas"); c.width = z.w; c.height = z.h; c.getContext("2d").drawImage(bmp, z.x, z.y, z.sw, z.sh, 0, 0, z.w, z.h); }
   while(!gl.isContextLost() && gl.getError());    // stare greške ne računaj
   if(tex) gl.deleteTexture(tex); tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -107,17 +107,19 @@ async function teksture(bmp, z){
   if(c.close) c.close(); return !gl.getError();
 }
 cv.addEventListener("webglcontextlost", e => e.preventDefault());
-cv.addEventListener("webglcontextrestored", async () => { initGL(); try{ if(kind === 0 && G && foto) await setTex(foto.blob, G.cols, G.rows, foto.rez); }catch(e){ console.error(e); say("Slika se ne može ponovno učitati. Zatvori i otvori slagalicu."); } rebuild(); });
+cv.addEventListener("webglcontextrestored", async () => { initGL(); try{ if(kind === 0 && G && foto) await setTex(foto.blob, G.cols, G.rows, foto.rez, foto.kx, foto.ky); }catch(e){ console.error(e); say("Slika se ne može ponovno učitati. Zatvori i otvori slagalicu."); } rebuild(); });
 
 /* ---------- kamera ---------- */
 const wx = x => (x - W() / 2) / cam.s + cam.x, wy = y => (y - H() / 2) / cam.s + cam.y;
 function clamp(){
+  if(pregled) return;                             // pregled se ne pomiče
   const [x0, y0, x1, y1] = okvir().plato;
   cam.s = Math.max(Math.min(W() / (x1 - x0), H() / (y1 - y0)) * .96, Math.min(180, cam.s));
   cam.x = Math.max(x0, Math.min(x1, cam.x)); cam.y = Math.max(y0, Math.min(y1, cam.y));
 }
 function zoom(x, y, k){ const a = wx(x), b = wy(y); cam.s *= k; clamp(); cam.x += a - wx(x); cam.y += b - wy(y); clamp(); draw(); save(); }
-function fit(){ const s = okvir(); cam = { x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2, s: Math.min(W() / (s.x1 - s.x0 + 1), H() / (s.y1 - s.y0 + 1)) }; clamp(); draw(); }
+function fit(){ const s = okvir(); cam = { x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2, s: Math.min(W() / (s.x1 - s.x0 + 1), (H() - (pregled ? 108 : 0)) / (s.y1 - s.y0 + 1)) }; clamp();      // u pregledu ostaje mjesta za natpis i gumb
+  draw(); }
 
 /* ---------- dodir ---------- */
 const pts = new Map(); let lastPinch = null, act = null;
@@ -165,7 +167,7 @@ function crtajPregled(){
     b.className = d === n ? "ok" : ""; b.replaceChildren(...(d === n && s ? [] : [s ? String(s) : "Rub", m])); b.setAttribute("aria-label", `${ime(s)}, ${m.textContent}`); b.onclick = () => otvoriDio(s); return b; };
   P.replaceChildren(...G.sections.slice(1).map((_, i) => gumb(document.createElement("button"), i + 1)));
   gumb($("rubGumb"), 0).style.top = b + 16 + "px"; $("rubGumb").hidden = $("rubGumb").className === "ok";
-  $("prTekst").textContent = G.done === G.n ? "Slika je složena." : "Odaberi što slažeš"; $("prTekst").style.top = Math.max(70, t - 44) + "px";
+  $("prTekst").textContent = G.done === G.n ? "Slika je složena." : "Odaberi što slažeš"; $("prTekst").style.top = Math.max(8, t - 40) + "px";
 }
 function toTray(i){ G.state[i] = TRAY; tray.push(i); rebuild(); save(); }
 cv.addEventListener("pointerdown", e => {
@@ -258,7 +260,7 @@ const trajanje = m => { const s = Math.round(m / 60000); return s < 60 ? `${s} m
 function save(){ if(!saveT) saveT = setTimeout(saveNow, 1500); }
 async function saveNow(){
   clearTimeout(saveT); saveT = 0; if(!G) return;
-  try{ await dbDo("readwrite", s => s.put({ ...G.save(), kind, rez: foto && foto.rez, tray, cam, dio, pregled, ms: vrijeme() }, "igra")); }
+  try{ await dbDo("readwrite", s => s.put({ ...G.save(), kind, rez: foto && foto.rez, kx: foto && foto.kx, ky: foto && foto.ky, tray, cam, dio, pregled, ms: vrijeme() }, "igra")); }
   catch(_){ if(!saveBad){ saveBad = true; say("Napredak se ne može spremiti: preglednik ne da prostor.", 9000); } }
 }
 const pauza = () => { ms = vrijeme(); since = Date.now(); };
@@ -268,9 +270,10 @@ document.addEventListener("visibilitychange", () => { if(document.hidden){ if($(
 /* izbor: broj ugrađenog uzorka, 0 = moja slika ili id slike iz galerije (galerija.js) */
 let izbor = GALERIJA[0].id, motiv = GALERIJA[0].motiv, broj = 500, podjela = 0, rez = 4096, novaFoto = null, spremljeno = null, sigurno = false;
 const fotka = () => izbor === 0 ? novaFoto : GALERIJA.find(g => g.id === izbor);      // nema je za ugrađene uzorke
-const omjer = () => fotka() ? fotka().w / fotka().h : 1.6;
+let odnos = 0, kadar = { x: .5, y: .5 };          // odnos: odabrani omjer, 0 = izvorni; kadar: položaj izreza
+const omjer = () => odnos || (fotka() ? fotka().w / fotka().h : 1.6);
 const najRez = f => REZ.find(r => r >= Math.min(Math.max(f.w, f.h), 4096, maxTex()));
-const mr = () => mreza(broj, omjer());
+const mr = () => mreza(broj, omjer(), !!odnos);
 const podjele = n => n < OD ? [] : PODJELE.filter(p => n / p >= 50);
 const zadana = n => { const a = podjele(n); return a.find(p => n / p <= 300) || a[a.length - 1] || 1; };
 /* podjela: 0 = preporučena za taj broj puzli, 1 = odjednom, inače broj dijelova */
@@ -282,7 +285,8 @@ function opis(){
   $("opis").textContent = t; const od = odabrana(n); $("nacin").hidden = !podjele(n).length;
   $("nacini").replaceChildren(...[1, ...podjele(n)].map(p => { const b = document.createElement("button"), s = document.createElement("small"); s.textContent = p === 1 ? "cijela slika" : `po ${fmt(Math.round(n / p))} puzli`;
     b.append(p === 1 ? "Odjednom" : p === 4 ? "Rub, pa četvrtine" : `Rub, pa ${p} ${p === 64 ? "dijela" : "dijelova"}`, s); b.setAttribute("aria-pressed", p === od); b.onclick = () => { podjela = p; opis(); }; return b; }));
-  $("rezolucija").hidden = !f;
+  document.querySelectorAll("#omjeri button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.o === odnos));
+  crtajKadar(); $("rezolucija").hidden = !f;
   if(f){
     const naj = Math.max(f.w, f.h), z = izrez(f.w, f.h, m.cols, m.rows, rez), px = Math.floor(z.w / m.cols);
     document.querySelectorAll("#rezovi button").forEach((b, i) => { const R = REZ[i], v = izrez(f.w, f.h, m.cols, m.rows, R);
@@ -303,7 +307,7 @@ $("bIzbornik").onclick = izbornik;
 $("bNastavi").onclick = async () => { try{
   if(!G){
     const s = spremljeno; kind = s.kind;
-    if(kind === 0){ const f = await dbDo("readonly", o => o.get("foto")); if(!f) throw Error("fotografija nije spremljena."); foto = { blob: f, rez: await setTex(f, s.cols, s.rows, s.rez || 4096) }; }
+    if(kind === 0){ const f = await dbDo("readonly", o => o.get("foto")); if(!f) throw Error("fotografija nije spremljena."); foto = { blob: f, rez: await setTex(f, s.cols, s.rows, s.rez || 4096, s.kx, s.ky), kx: s.kx, ky: s.ky }; }
     G = Slagalica.load(s); tray = s.tray; cam = s.cam; ms = s.ms; dio = s.dio || 0; pregled = !!s.pregled;
   }
   otvori(); if(pregled){ fit(); crtajPregled(); } clamp();
@@ -315,7 +319,7 @@ $("bPocni").onclick = async () => { try{
   if(f){
     let blob = f.blob;
     if(!blob){ $("bPocni").textContent = "Učitavam sliku…"; const o = await fetch(`slike/${f.id}.webp`).catch(() => null); if(!o || !o.ok){ opis(); $("opis").textContent = "Slika se ne može skinuti. Provjeri internet ili odaberi uzorak; uzorci rade i bez interneta."; return; } blob = await o.blob(); }
-    await dbDo("readwrite", s => s.put(blob, "foto")).catch(() => say("Fotografija se ne može spremiti; slagalica će nestati kad zatvoriš stranicu.", 9000)); foto = { blob, rez: await setTex(blob, m.cols, m.rows, rez) }; } else foto = null;
+    await dbDo("readwrite", s => s.put(blob, "foto")).catch(() => say("Fotografija se ne može spremiti; slagalica će nestati kad zatvoriš stranicu.", 9000)); const { x: kx, y: ky } = kadar; foto = { blob, rez: await setTex(blob, m.cols, m.rows, rez, kx, ky), kx, ky }; } else foto = null;
   kind = f ? 0 : izbor; prog(kind); g.scatter(); G = g; dio = 0; pregled = false; tray = []; trayX = 0; keys = null; drag = null; ms = 0; edges = press("bRubovi", false); panOnly = press("bPomak", false);
   otvori(); fit(); cam.s *= .72; clamp(); draw(); save(); if(foto && foto.rez < rez) say(`Uređaj nema memorije za tu rezoluciju, pa je slika smanjena na ${foto.rez}.`, 7000);
   if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -327,13 +331,34 @@ $("datoteka").onchange = async e => {
   try{ b = await createImageBitmap(f); }catch(_){ $("opis").textContent = "Preglednik ne može otvoriti tu sliku. Probaj JPG ili PNG."; return; }
   const c = document.querySelector('#moja [data-k="0"] canvas'), k = Math.max(c.width / b.width, c.height / b.height);
   c.getContext("2d").drawImage(b, (c.width - b.width * k) / 2, (c.height - b.height * k) / 2, b.width * k, b.height * k);
-  novaFoto = { blob: f, w: b.width, h: b.height }; b.close(); izbor = 0; rez = najRez(novaFoto);
+  const mala = document.createElement("canvas"), q = Math.min(1, 600 / Math.max(b.width, b.height)); mala.width = Math.max(1, Math.round(b.width * q)); mala.height = Math.max(1, Math.round(b.height * q)); mala.getContext("2d").drawImage(b, 0, 0, mala.width, mala.height);
+  novaFoto = { blob: f, w: b.width, h: b.height, mala }; kadar = { x: .5, y: .5 }; b.close(); izbor = 0; rez = najRez(novaFoto);
   natpis("Moja slika", `${novaFoto.w} × ${novaFoto.h} točaka. Dodirni za drugu.`); opis();
 };
 function motivi(){
   document.querySelectorAll("#motivi button").forEach(b => b.setAttribute("aria-pressed", b.textContent === motiv));
   document.querySelectorAll("#slike button").forEach(b => { b.hidden = b.dataset.motiv !== motiv; });
 }
+/* Pregled izreza: cijela slika, a zatamnjeno je ono što ne ide u slagalicu. */
+const umanjene = {};
+function umanjena(f){
+  if(f.mala) return f.mala; let i = umanjene[f.id];
+  if(!i){ i = umanjene[f.id] = new Image(); i.onload = crtajKadar; i.onerror = () => { delete umanjene[f.id]; }; i.src = `slike/p/${f.id}.webp`; }
+  return i.complete && i.naturalWidth ? i : null;
+}
+function crtajKadar(){
+  const f = fotka(), i = odnos && f && umanjena(f); $("kadar").hidden = !i; if(!i) return;
+  const c = $("kadar").firstChild, x = c.getContext("2d"), k = Math.min(300 / f.w, 260 / f.h), w = Math.round(f.w * k), h = Math.round(f.h * k), m = mr(), z = izrez(f.w, f.h, m.cols, m.rows, 1e9, kadar.x, kadar.y);
+  c.width = w * 2; c.height = h * 2; c.style.width = w + "px"; x.scale(2, 2); x.drawImage(i, 0, 0, w, h); x.fillStyle = "#000b"; x.beginPath(); x.rect(0, 0, w, h); x.rect(z.x * k, z.y * k, z.sw * k, z.sh * k); x.fill("evenodd");
+  x.strokeStyle = "#fff"; x.lineWidth = 2; x.strokeRect(z.x * k + 1, z.y * k + 1, z.sw * k - 2, z.sh * k - 2);
+  const sx = f.w - z.sw, sy = f.h - z.sh, vodoravno = sx >= sy, pun = Math.max(sx * k, sy * k) < 6; c.style.touchAction = pun ? "auto" : vodoravno ? "pan-y" : "pan-x";
+  $("kadar").lastChild.textContent = pun ? "Stane gotovo cijela slika." : `Povuci okvir ${vodoravno ? "lijevo ili desno" : "gore ili dolje"} da odabereš dio slike.`;
+  c.pomak = [sx * k, sy * k];
+}
+{ const c = $("kadar").firstChild; let d = null;
+  c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); d = { x: e.clientX, y: e.clientY, kx: kadar.x, ky: kadar.y }; });
+  c.addEventListener("pointermove", e => { if(!d) return; const o = (k, p, s) => s > 1 ? Math.max(0, Math.min(1, k + p / s)) : k; kadar = { x: o(d.kx, e.clientX - d.x, c.pomak[0]), y: o(d.ky, e.clientY - d.y, c.pomak[1]) }; crtajKadar(); });
+  for(const t of ["pointerup", "pointercancel"]) c.addEventListener(t, () => { d = null; }); }
 function natpis(a, b){ const s = document.querySelector('#moja [data-k="0"] span'), m = document.createElement("small"); m.textContent = b; s.replaceChildren(a, m); }
 function start(){
   if(!gl){ $("nova").textContent = "Ovaj preglednik nema WebGL 2, bez kojeg slagalica ne radi. Ažuriraj preglednik."; return; }
@@ -348,9 +373,10 @@ function start(){
     if(k) setTimeout(() => { try{ c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(snimi(k, 320, 200, 40, 25, 7).buffer), 320, 200), 0, 0); }catch(e){ greska(e); } }, 30 * k);
   }
   for(const g of GALERIJA){ const i = new Image(), a = document.createElement("small"); i.alt = ""; i.loading = "lazy"; i.src = `slike/m/${g.id}.webp`; a.className = "autor"; a.textContent = g.autor;
-    const b = gumb(g.id, g.ime, i); b.dataset.motiv = g.motiv; b.lastChild.append(a); b.onclick = () => { izbor = g.id; rez = najRez(g); opis(); }; }
+    const b = gumb(g.id, g.ime, i); b.dataset.motiv = g.motiv; b.lastChild.append(a); b.onclick = () => { if(izbor !== g.id) kadar = { x: .5, y: .5 }; izbor = g.id; rez = najRez(g); opis(); }; }
   motivi();
   natpis("Dodaj sliku iz galerije", "Tvoja fotografija ostaje na ovom uređaju.");
+  for(const [ime, o] of OMJERI){ const b = document.createElement("button"), i = document.createElement("i"), a = o || 1.6; b.dataset.o = o; i.style.setProperty("--w", 26 * Math.min(1, a) + (a > 1 ? 6 : 0) + "px"); i.style.setProperty("--h", (26 * Math.min(1, a) + (a > 1 ? 6 : 0)) / a + "px"); b.append(i, ime); if(!o) i.style.opacity = .6; b.onclick = () => { odnos = o; opis(); }; $("omjeri").append(b); }
   for(const R of REZ){ const b = document.createElement("button"); b.append(fmt(R), document.createElement("small")); b.onclick = () => { rez = R; opis(); }; $("rezovi").append(b); }
   for(const n of BROJEVI){ const b = document.createElement("button"); b.dataset.n = n; b.textContent = fmt(n); b.onclick = () => { broj = n; podjela = 0; $("broj").value = n; opis(); }; $("brojevi").append(b); }
   opis(); dbDo("readonly", s => s.get("igra")).then(s => { if(s && !G){ spremljeno = s; izbornik(); } }).catch(() => {});

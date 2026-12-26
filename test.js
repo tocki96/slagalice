@@ -2,6 +2,7 @@
 const A = require("assert"), fs = require("fs"), L = require("./logika.js"), { Slagalica, mreza, rng } = L;
 let m = mreza(100000, 1.6); A.equal(m.cols * m.rows, 100000);
 for(const o of [.5, .75, 1, 1.333, 1.6, 2]) for(const n of [12, 100, 1000, 9999, 100000]){ const g = mreza(n, o); A(Math.abs(g.cols * g.rows - n) / n < .1, `${n} ${o}`); A(Math.abs(g.cols / g.rows / o - 1) < .35); }
+for(const o of [1, 3 / 4, 4 / 3, 2 / 3, 3 / 2, 9 / 16, 16 / 9]) for(const n of [100, 250, 500, 1000, 5000, 10000]){ const g = mreza(n, o, true); A(Math.abs(g.cols / g.rows / o - 1) < .06, `omjer ${n} ${o} ${g.cols}x${g.rows}`); A(Math.abs(g.cols * g.rows / n - 1) < .13, `broj ${n} ${o} ${g.cols}x${g.rows}`); }
 // razbacani dijelovi se ne preklapaju i nisu na okviru
 for(const [c, r] of [[7, 5], [40, 25], [400, 250]]){
   const s = L.mjesta(c, r, c * r); A.equal(s.length, c * r); const cell = new Map();
@@ -53,6 +54,6 @@ for(const [parts, s] of [[1, 0], [4, 0], [4, 2]]){
 const f = n => fs.readFileSync(__dirname + "/" + n, "utf8"), v = f("sw.js").match(/V = "([\d.]+)"/)[1]; A.equal(f("index.html").split("?v=" + v).length, 5, "verzija u index.html i sw.js");
 // svaka slika iz galerije ima datoteku, sličicu i navedenu licencu
 global.window = {}; require("./galerija.js"); const iz = f("slike/IZVORI.txt"); A(window.GALERIJA.length > 20);
-for(const g of window.GALERIJA){ for(const d of ["", "m/"]) A(fs.existsSync(`${__dirname}/slike/${d}${g.id}.webp`), g.id); A(iz.includes(g.id + ".webp"), g.id); }
+for(const g of window.GALERIJA){ for(const d of ["", "m/", "p/"]) A(fs.existsSync(`${__dirname}/slike/${d}${g.id}.webp`), g.id); A(iz.includes(g.id + ".webp"), g.id); }
 A.equal(new Set(window.GALERIJA.map(g => g.id)).size, window.GALERIJA.length);
 console.log("sve u redu");
